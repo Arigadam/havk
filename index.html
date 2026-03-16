@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>HACKPUZZLE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<style>
+
+/* ═══════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --green:   #00ff41;
+  --green2:  #00cc33;
+  --green3:  #007a1f;
+  --red:     #ff2222;
+  --dim:     #3a5c3a;
+  --bg:      #020d02;
+  --bg2:     #040f04;
+  --scanline-opacity: 0.08;
+  --glow: 0 0 8px #00ff4188, 0 0 20px #00ff4133;
+}
+
+html, body {
+  width: 100%; height: 100%;
+  background: var(--bg);
+  color: var(--green);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 15px;
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════
+   CRT EFFECTS
+═══════════════════════════════════════ */
+
+/* Скан-линии поверх всего */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 9999;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0,0,0, var(--scanline-opacity)) 2px,
+    rgba(0,0,0, var(--scanline-opacity)) 4px
+  );
+}
+
+/* Вигнетка */
+body::after {
+  content: '';
+  position: fixed; inset: 0; z-index: 9998;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center,
+    transparent 60%,
+    rgba(0,0,0,0.7) 100%
+  );
+}
+
+/* Мерцание экрана */
+@keyframes flicker {
+  0%,100% { opacity: 1; }
+  92%      { opacity: 1; }
+  93%      { opacity: 0.92; }
+  94%      { opacity: 1; }
+  96%      { opacity: 0.95; }
+  97%      { opacity: 1; }
+}
+#app { animation: flicker 8s infinite; }
+
+/* Горизонтальный глич */
+@keyframes glitch-h {
+  0%,100% { clip-path: none; transform: none; }
+  94%     { clip-path: none; transform: none; }
+  95%     { clip-path: inset(30% 0 50% 0); transform: translateX(-4px); }
+  96%     { clip-path: inset(60% 0 20% 0); transform: translateX(4px); }
+  97%     { clip-path: none; transform: none; }
+}
+
+/* Курсор-блок */
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* Появление */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes pulse-glow {
+  0%,100% { text-shadow: var(--glow); }
+  50%     { text-shadow: 0 0 20px #00ff41cc, 0 0 40px #00ff4166; }
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateX(-20px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ═══════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════ */
+
+#app {
+  width: 100vw; height: 100vh;
+  display: flex; flex-direction: column;
+  position: relative;
+}
+
+/* ═══════════════════════════════════════
+   TOPBAR
+═══════════════════════════════════════ */
+
+#topbar {
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--green3);
+  background: #010801;
+  font-size: 13px;
+  color: var(--dim);
+  letter-spacing: 0.08em;
+}
+#topbar .logo {
+  font-family: 'VT323', monospace;
+  font-size: 22px;
+  color: var(--green);
+  text-shadow: var(--glow);
+  letter-spacing: 0.12em;
+}
+#topbar .right { display: flex; gap: 20px; align-items: center; }
+#timer-display {
+  color: var(--green);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  transition: color 0.3s;
+}
+#timer-display.danger { color: var(--red); animation: pulse-glow 0.5s infinite; --glow: 0 0 8px #ff222288; }
+#mode-label { opacity: 0.6; }
+
+/* ═══════════════════════════════════════
+   SCREENS
+═══════════════════════════════════════ */
+
+.screen {
+  flex: 1; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.hidden { display: none !important; }
+
+/* ═══════════════════════════════════════
+   MENU SCREEN
+═══════════════════════════════════════ */
+
+#screen-menu {
+  align-items: center; justify-content: center;
+  padding: 40px 20px;
+  animation: fadeIn 0.4s ease;
+}
+
+.menu-box {
+  width: 100%; max-width: 520px;
+  border: 1px solid var(--green3);
+  padding: 32px 36px;
+  background: rgba(0,255,65,0.025);
+  position: relative;
+}
+
+/* Угловые декорации */
+.menu-box::before, .menu-box::after {
+  content: '';
+  position: absolute;
+  width: 12px; height: 12px;
+  border-color: var(--green);
+  border-style: solid;
+}
+.menu-box::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.menu-box::after  { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+.menu-title {
+  font-family: 'VT323', monospace;
+  font-size: 48px;
+  line-height: 1;
+  text-align: center;
+  color: var(--green);
+  text-shadow: var(--glow);
+  margin-bottom: 4px;
+  animation: pulse-glow 3s infinite;
+}
+.menu-sub {
+  text-align: center;
+  font-size: 12px;
+  color: var(--dim);
+  letter-spacing: 0.15em;
+  margin-bottom: 32px;
+}
+
+.menu-section { margin-bottom: 24px; }
+.menu-section label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.chip {
+  padding: 7px 16px;
+  border: 1px solid var(--green3);
+  background: transparent;
+  color: var(--green2);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  transition: all 0.15s;
+  position: relative;
+}
+.chip:hover {
+  border-color: var(--green);
+  background: rgba(0,255,65,0.06);
+  text-shadow: var(--glow);
+}
+.chip.active {
+  border-color: var(--green);
+  background: rgba(0,255,65,0.12);
+  color: var(--green);
+  text-shadow: var(--glow);
+}
+
+.btn-start {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--green);
+  background: rgba(0,255,65,0.08);
+  color: var(--green);
+  font-family: 'VT323', monospace;
+  font-size: 28px;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  text-shadow: var(--glow);
+  transition: all 0.2s;
+  position: relative;
+  overflow: hidden;
+}
+.btn-start::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(transparent, rgba(0,255,65,0.05));
+}
+.btn-start:hover {
+  background: rgba(0,255,65,0.15);
+  box-shadow: 0 0 20px #00ff4133;
+  animation: glitch-h 0.3s;
+}
+
+/* ═══════════════════════════════════════
+   GAME SCREEN
+═══════════════════════════════════════ */
+
+#screen-game {
+  flex: 1; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+
+#terminal-wrap {
+  flex: 1; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: 12px 16px 0;
+  cursor: text;
+}
+
+#output {
+  flex: 1;
+  overflow-y: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--green3) transparent;
+}
+#output::-webkit-scrollbar { width: 4px; }
+#output::-webkit-scrollbar-thumb { background: var(--green3); }
+
+/* Строки вывода */
+.line {
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+  animation: slide-in 0.1s ease;
+}
+.line.cmd-echo   { color: var(--green); opacity: 0.7; }
+.line.connect    { color: var(--green); text-shadow: var(--glow); }
+.line.err        { color: var(--red); }
+.line.dim        { color: var(--dim); }
+.line.horror     { color: var(--red); opacity: 0.85; font-style: italic; text-shadow: 0 0 10px #ff222266; }
+.line.win        { color: var(--green); text-shadow: var(--glow); font-size: 18px; }
+.line.file-content { color: #88cc88; }
+.line.ls-output  { color: var(--green2); }
+.line.help-text  { color: var(--dim); }
+.line.sep        { color: var(--green3); opacity: 0.5; }
+
+/* Строка ввода */
+#input-row {
+  flex-shrink: 0;
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--green3);
+  margin-top: 4px;
+}
+#prompt-path {
+  color: var(--green);
+  white-space: nowrap;
+  text-shadow: var(--glow);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+#cmd-input {
+  flex: 1;
+  background: transparent;
+  border: none; outline: none;
+  color: var(--green);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 15px;
+  caret-color: var(--green);
+}
+/* Кастомный курсор */
+#cmd-input::selection { background: var(--green3); }
+
+.cursor-block {
+  width: 9px; height: 16px;
+  background: var(--green);
+  display: inline-block;
+  animation: blink 1s step-end infinite;
+  vertical-align: middle;
+}
+
+/* Кнопка назад */
+#btn-restart {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--green3);
+  background: transparent;
+  color: var(--dim);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  transition: all 0.15s;
+}
+#btn-restart:hover { border-color: var(--green); color: var(--green); }
+
+/* ═══════════════════════════════════════
+   END SCREEN
+═══════════════════════════════════════ */
+
+#screen-end {
+  align-items: center; justify-content: center;
+  animation: fadeIn 0.6s ease;
+}
+
+.end-box {
+  text-align: center;
+  max-width: 420px;
+  padding: 40px;
+}
+
+.end-title {
+  font-family: 'VT323', monospace;
+  font-size: 56px;
+  line-height: 1;
+  margin-bottom: 16px;
+}
+.end-title.win  { color: var(--green); text-shadow: var(--glow); animation: pulse-glow 2s infinite; }
+.end-title.lose { color: var(--red); text-shadow: 0 0 20px #ff222266; }
+
+#end-subtitle {
+  color: var(--dim);
+  font-size: 14px;
+  letter-spacing: 0.1em;
+  margin-bottom: 32px;
+}
+
+#end-stats {
+  color: var(--green2);
+  font-size: 14px;
+  line-height: 2;
+  margin-bottom: 36px;
+  border: 1px solid var(--green3);
+  padding: 16px 24px;
+  text-align: left;
+}
+#end-stats span { color: var(--green); }
+
+#btn-play-again {
+  padding: 10px 32px;
+  border: 1px solid var(--green);
+  background: rgba(0,255,65,0.06);
+  color: var(--green);
+  font-family: 'VT323', monospace;
+  font-size: 26px;
+  letter-spacing: 0.15em;
+  cursor: pointer;
+  text-shadow: var(--glow);
+  transition: all 0.2s;
+}
+#btn-play-again:hover {
+  background: rgba(0,255,65,0.14);
+  box-shadow: 0 0 16px #00ff4133;
+}
+
+/* Индикатор слоёв */
+#layer-indicator { display: flex; gap: 5px; align-items: center; }
+.layer-dot       { font-size: 12px; color: var(--green3); transition: all 0.3s; }
+.layer-dot.done  { color: var(--green3); }
+.layer-dot.current { color: var(--green); text-shadow: var(--glow); animation: pulse-glow 1s infinite; }
+
+/* Кастомные настройки */
+.custom-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px;
+}
+.custom-label {
+  font-size: 12px; color: var(--dim);
+  min-width: 140px; flex-shrink: 0;
+}
+.custom-val {
+  font-size: 13px; color: var(--green);
+  min-width: 30px; text-align: right;
+}
+input[type=range] {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: var(--green3);
+  outline: none;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  background: var(--green);
+  border-radius: 0;
+  box-shadow: var(--glow);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  width: 14px; height: 14px;
+  background: var(--green);
+  border: none; border-radius: 0;
+  box-shadow: var(--glow);
+  cursor: pointer;
+}
+
+/* ═══════════════════════════════════════
+   MOBILE QUICK-COMMANDS PANEL
+═══════════════════════════════════════ */
+
+#quickbar {
+  display: none; /* показываем только на мобиле */
+  flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-top: 1px solid var(--green3);
+  background: #010a01;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  gap: 6px;
+}
+#quickbar::-webkit-scrollbar { display: none; }
+
+.qbtn {
+  display: inline-block;
+  padding: 6px 13px;
+  margin-right: 6px;
+  border: 1px solid var(--green3);
+  background: rgba(0,255,65,0.04);
+  color: var(--green2);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 13px;
+  cursor: pointer;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.1s;
+  user-select: none;
+}
+.qbtn:active {
+  background: rgba(0,255,65,0.15);
+  border-color: var(--green);
+  color: var(--green);
+}
+.qbtn.special {
+  border-color: #cc440044;
+  color: #cc4400;
+}
+.qbtn.special:active { background: rgba(200,60,0,0.15); border-color: #cc4400; }
+
+/* Автодополнение */
+#autocomplete-bar {
+  display: none;
+  flex-shrink: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 4px 10px;
+  background: #000e00;
+  border-top: 1px solid #003300;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+#autocomplete-bar::-webkit-scrollbar { display: none; }
+.ac-item {
+  display: inline-block;
+  padding: 3px 10px;
+  margin-right: 4px;
+  border: 1px solid var(--green3);
+  color: var(--green2);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.ac-item:active { background: rgba(0,255,65,0.1); }
+
+/* ═══════════════════════════════════════
+   MOBILE RESPONSIVE
+═══════════════════════════════════════ */
+
+@media (max-width: 600px) {
+
+  /* Показываем панель быстрых команд */
+  #quickbar { display: block; }
+  #autocomplete-bar { display: block; }
+
+  /* Скрываем блочный курсор на мобиле (он мешает) */
+  .cursor-block { display: none; }
+
+  html, body { font-size: 13px; }
+
+  #topbar { padding: 5px 10px; }
+  #topbar .logo { font-size: 18px; }
+  #timer-display { font-size: 12px; }
+  #mode-label { display: none; } /* экономим место */
+
+  /* Меню */
+  #screen-menu { padding: 16px 12px; justify-content: flex-start; overflow-y: auto; }
+  .menu-box { padding: 20px 16px; }
+  .menu-title { font-size: 36px; }
+  .menu-sub { font-size: 11px; margin-bottom: 20px; }
+  .menu-section { margin-bottom: 16px; }
+  .chip { padding: 8px 12px; font-size: 12px; }
+  .btn-start { font-size: 24px; padding: 10px; }
+
+  /* Терминал */
+  #terminal-wrap { padding: 8px 10px 0; }
+  .line { font-size: 13px; line-height: 1.5; }
+
+  /* Строка ввода — делаем компактнее */
+  #input-row { padding: 7px 0 8px; gap: 6px; }
+  #prompt-path { font-size: 12px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+  #cmd-input { font-size: 14px; }
+  #btn-restart { font-size: 11px; padding: 4px 8px; }
+
+  /* Финальный экран */
+  .end-box { padding: 24px 16px; }
+  .end-title { font-size: 40px; }
+  #end-stats { font-size: 13px; padding: 12px 16px; }
+}
+
+/* ═══════════════════════════════════════
+   NOISE TEXTURE OVERLAY
+═══════════════════════════════════════ */
+#noise {
+  position: fixed; inset: 0; z-index: 9997;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 150px;
+}
+
+</style>
+</head>
+<body>
+
+<div id="noise"></div>
+
+<div id="app">
+
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="logo">HACKPUZZLE</div>
+    <div class="right">
+      <span id="layer-indicator"></span>
+      <span id="mode-label"></span>
+      <span id="timer-display" class="hidden"></span>
+    </div>
+  </div>
+
+  <!-- MENU -->
+  <div id="screen-menu" class="screen">
+    <div class="menu-box">
+      <div class="menu-title">HACKPUZZLE</div>
+      <div class="menu-sub">// психологический хоррор // взлом системы //</div>
+
+      <div class="menu-section">
+        <label>// режим игры</label>
+        <div class="btn-group">
+          <button class="chip active" data-mode="classic">Классический</button>
+          <button class="chip" data-mode="timed">На время</button>
+          <button class="chip" data-mode="survival">Выживание · 3:00</button>
+          <button class="chip" data-mode="custom">Кастомный</button>
+        </div>
+      </div>
+
+      <div class="menu-section">
+        <label>// сложность</label>
+        <div class="btn-group">
+          <button class="chip active" data-depth="1">Лёгкий</button>
+          <button class="chip" data-depth="2">Средний</button>
+          <button class="chip" data-depth="3">Сложный</button>
+        </div>
+      </div>
+
+      <!-- Кастомные настройки — скрыты по умолчанию -->
+      <div id="custom-settings" class="menu-section hidden">
+        <label>// кастомные параметры</label>
+
+        <div class="custom-row">
+          <span class="custom-label">Слоёв защиты</span>
+          <input type="range" id="custom-layers" min="1" max="6" value="2">
+          <span class="custom-val" id="custom-layers-val">2</span>
+        </div>
+
+        <div class="custom-row">
+          <span class="custom-label">Глубина</span>
+          <input type="range" id="custom-depth" min="1" max="3" value="1">
+          <span class="custom-val" id="custom-depth-val">1</span>
+        </div>
+
+        <div class="custom-row">
+          <span class="custom-label">Таймер (сек, 0=∞)</span>
+          <input type="range" id="custom-timer" min="0" max="600" step="30" value="0">
+          <span class="custom-val" id="custom-timer-val">∞</span>
+        </div>
+      </div>
+
+      <button class="btn-start" id="btn-start">[ ПОДКЛЮЧИТЬСЯ ]</button>
+    </div>
+  </div>
+
+  <!-- GAME -->
+  <div id="screen-game" class="screen hidden">
+    <div id="terminal-wrap">
+      <div id="output"></div>
+      <div id="input-row">
+        <span id="prompt-path">server ></span>
+        <input id="cmd-input" type="text"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          spellcheck="false"
+          autofocus>
+        <span class="cursor-block"></span>
+        <button id="btn-restart">← меню</button>
+      </div>
+    </div>
+    <!-- Автодополнение (файлы/папки текущей директории) -->
+    <div id="autocomplete-bar"></div>
+    <!-- Быстрые команды для мобиля -->
+    <div id="quickbar">
+      <button class="qbtn" data-cmd="ls">ls</button>
+      <button class="qbtn" data-cmd="cd ..">cd ..</button>
+      <button class="qbtn" data-cmd="pwd">pwd</button>
+      <button class="qbtn" data-cmd="help">help</button>
+      <button class="qbtn" data-cmd="clear">clear</button>
+      <button class="qbtn special" data-cmd="crack ">crack ▸</button>
+    </div>
+  </div>
+
+  <!-- END -->
+  <div id="screen-end" class="screen hidden">
+    <div class="end-box">
+      <div class="end-title win" id="end-title">ДОСТУП ПОЛУЧЕН</div>
+      <div id="end-subtitle">ты взломал систему.</div>
+      <div id="end-stats"></div>
+      <button id="btn-play-again">[ ИГРАТЬ СНОВА ]</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
